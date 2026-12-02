@@ -10,7 +10,7 @@ import json
 import pandas as pd
 import pytest
 
-from src.config.paths import DOCS_DIR, MODELS_DIR
+from src.config.paths import DOCS_DIR, MODELS_DIR, PROJECT_ROOT
 from src.data.preparar_dataset import colunas_com_vazamento
 from src.modeling.train_pipeline import (
     BUNDLE_DOCS,
@@ -111,3 +111,25 @@ def test_site_publica_apenas_os_artefatos_publicos() -> None:
         assert (DOCS_DIR / nome).exists(), f"Faltou no site: {nome}"
     assert not (DOCS_DIR / "best_model.pkl").exists(), "O modelo não vai para o site."
     assert "best_model.pkl" not in BUNDLE_DOCS
+
+
+def test_modulos_de_tracking_clearml_estao_disponiveis() -> None:
+    """Os módulos ClearML são importáveis e expõem o contrato mínimo esperado."""
+    from src.config import clearml_tracking, sync_clearml_artifacts
+
+    assert clearml_tracking.PROJECT_NAME == "Otimizacao_de_Receita"
+    assert callable(clearml_tracking.setup_clearml)
+    assert callable(clearml_tracking.log_final_model_to_clearml)
+    assert sync_clearml_artifacts.ARTEFATOS_ARQUIVOS, "Lista de artefatos vazia."
+    assert all(
+        not rel.startswith("/") for rel in sync_clearml_artifacts.ARTEFATOS_ARQUIVOS
+    )
+
+
+def test_artefatos_do_clearml_cobrem_os_outs_do_dvc() -> None:
+    """Todo `outs` do dvc.yaml precisa estar coberto pelo sync do ClearML."""
+    from src.config.sync_clearml_artifacts import ARTEFATOS_ARQUIVOS
+
+    dvc_yaml = (PROJECT_ROOT / "dvc.yaml").read_text(encoding="utf-8")
+    for rel in ARTEFATOS_ARQUIVOS:
+        assert rel in dvc_yaml, f"Artefato do ClearML fora do dvc.yaml: {rel}"

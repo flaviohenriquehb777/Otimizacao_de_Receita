@@ -7,7 +7,7 @@
 [![Python](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-Cloud-FF4B4B?logo=streamlit)](https://otimizacao-receita.streamlit.app/)
 [![DVC](https://img.shields.io/badge/DVC-versionado-9400D3.svg)](https://dvc.org/)
-[![MLflow](https://img.shields.io/badge/MLflow-DagsHub-0194E2.svg)](https://dagshub.com/flaviohenriquehb777/Otimizacao_de_Receita)
+[![ClearML](https://img.shields.io/badge/ClearML-tracking-3B3B98.svg)](https://app.clear.ml/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.md)
 
 **Modelo prescritivo de preço e desconto que maximiza o lucro esperado por linha (SKU × dia),
@@ -92,6 +92,8 @@ Otimizacao_de_Receita/
 │   └── executed/                # com saídas (espelhos executados)
 ├── src/
 │   ├── config/paths.py          # fonte única de verdade de caminhos
+│   ├── config/clearml_tracking.py       # tracking/artefatos/modelo no ClearML
+│   ├── config/sync_clearml_artifacts.py # upload/download de artefatos (ClearML Datasets)
 │   ├── data/gerar_dataset.py    # gera a base bruta (determinística, SEED=42)
 │   ├── data/preparar_dataset.py # validação fail-closed, features leakage-safe, split
 │   └── modeling/train_pipeline.py # treino, seleção e publicação de artefatos
@@ -104,7 +106,7 @@ Otimizacao_de_Receita/
 ```
 
 **Princípio de governança**: dados e artefatos pesados (`dados/*.parquet`, `models/*`) **nunca**
-são versionados no Git — ficam sob o DVC, com o cache remoto no DagsHub.
+são versionados no Git — ficam sob o DVC, com o cache remoto nos **Datasets do ClearML**.
 
 ## Base de dados
 
@@ -319,7 +321,7 @@ lucro na política de desconto.
     </tr>
     <tr>
       <td align="center">Experimentação</td>
-      <td align="center"><strong>MLflow</strong> (tracking), <strong>DagsHub</strong> (remote de experimentos + cache DVC)</td>
+      <td align="center"><strong>DVC</strong> (pipeline), <strong>ClearML</strong> (tracking de experimentos + Datasets de artefatos)</td>
     </tr>
     <tr>
       <td align="center">Versionamento de dados</td>
@@ -390,13 +392,15 @@ uv run dvc repro
 # Verificar status vs. lock
 uv run dvc status
 
-# Puxar artefatos do cache remoto (DagsHub)
-uv run dvc pull
+# Transportar artefatos pelo remote do ClearML Datasets
+uv run python -m src.config.sync_clearml_artifacts download
+uv run python -m src.config.sync_clearml_artifacts upload
 ```
 
-O remote do DVC é o DagsHub (`https://dagshub.com/flaviohenriquehb777/Otimizacao_de_Receita.dvc`);
-as credenciais ficam em `.dvc/config.local` (gitignored). **A CI não publica no DagsHub** —
-isso acontece sob demanda, localmente, para evitar expor segredos nos workflows.
+O armazenamento remoto dos artefatos é feito via **ClearML Datasets** (helper
+`src/config/sync_clearml_artifacts.py`); o DVC segue como dono do pipeline. As credenciais do
+ClearML ficam em `~/clearml.conf` (fora do repositório). **A CI não publica artefatos** — o
+transporte acontece sob demanda, localmente, para evitar expor segredos nos workflows.
 
 ## Uso do app
 

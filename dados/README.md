@@ -12,4 +12,5 @@ Reprodução determinística (`SEED = 42`):
 
 Boas práticas:
 - Não versionar dados no Git.
-- Transportar/versionar os dados via DVC (remote remoto), nunca no repositório.
+- Transportar/versionar os dados via **ClearML Datasets** (`src/config/sync_clearml_artifacts.py`),
+  nunca no repositório.

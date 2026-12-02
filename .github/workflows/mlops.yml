@@ -28,13 +28,21 @@ jobs:
       - name: Instalar dependências (uv sync)
         run: uv sync --frozen --all-groups
 
+      - name: Configure ClearML
+        env:
+          CLEARML_API_ACCESS_KEY: ${{ secrets.CLEARML_API_ACCESS_KEY }}
+          CLEARML_API_SECRET_KEY: ${{ secrets.CLEARML_API_SECRET_KEY }}
+        run: |
+          printf 'api {\n  api_server: https://api.clear.ml\n  web_server: https://app.clear.ml\n  files_server: https://files.clear.ml\n  credentials {\n    "access_key" = "%s"\n    "secret_key" = "%s"\n  }\n}\n' \
+            "${CLEARML_API_ACCESS_KEY}" "${CLEARML_API_SECRET_KEY}" > ~/clearml.conf
+
       - name: Gerar dataset determinístico
         run: |
           uv run python -m src.data.gerar_dataset
           uv run python -m src.data.preparar_dataset
 
-      - name: Treinar e publicar artefatos
-        run: uv run python -m src.modeling.train_pipeline
+      - name: Treinar e publicar artefatos (MLflow local + ClearML)
+        run: uv run python -m src.modeling.train_pipeline --clearml
 
       - name: Resumo do treino (métricas do teste)
         run: |

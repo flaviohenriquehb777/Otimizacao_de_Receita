@@ -33,8 +33,8 @@ stages:
       size: 13983
     - path: src/modeling/train_pipeline.py
       hash: md5
-      md5: 6538155d8f1f6959a64b35453c0ee646
-      size: 39588
+      md5: 4879e9a5a23fbe2fe843863d3ce2aec7
+      size: 37520
     outs:
     - path: models/best_model.pkl
       hash: md5
@@ -46,11 +46,11 @@ stages:
       size: 877
     - path: models/metrics_snapshot.json
       hash: md5
-      md5: 1ebdd5bf74e01f6bffab8cd55e45282c
+      md5: 4a5a90c968bb7fedd0d2425ca305cc24
       size: 4130
     - path: models/model_card.json
       hash: md5
-      md5: e9d380aeb6fa4c3d6a6786395b993c0c
+      md5: 1845d7ac100f1fd3c25bc5061443b0a2
       size: 3339
     - path: models/test_predictions.parquet
       hash: md5

@@ -40,6 +40,7 @@ Determinístico (`SEED = 42`); a seleção usa apenas validação; o teste é o 
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import hashlib
 import json
@@ -539,19 +540,11 @@ def _enriquecer(modelo, X: pd.DataFrame) -> tuple[dict[str, float], pd.DataFrame
     return metricas, cenarios
 
 
-# --- 6) Tracking (MLflow/DagsHub opcional, fail-closed) -----------------------
+# --- 6) Tracking (MLflow local; ClearML opcional) -----------------------------
 
-_PROJECT_SLUG = "Otimizacao_de_Receita"
 # Prefixo de variáveis de ambiente DESTE projeto. Namespacear é o que impede
-# herdar credenciais globais de OUTROS projetos DagsHub na mesma máquina.
+# herdar configuração global de OUTROS projetos na mesma máquina.
 _ENV_PREFIX = "OTIMIZACAO_"
-# Credenciais genéricas (compartilháveis entre projetos) que NUNCA devem ser
-# reaproveitadas silenciosamente aqui.
-_ENV_GENERICAS_CRED: tuple[str, ...] = (
-    "MLFLOW_TRACKING_TOKEN",
-    "MLFLOW_TRACKING_PASSWORD",
-    "DAGSHUB_TOKEN",
-)
 
 
 def _env(*nomes: str) -> str | None:
@@ -563,79 +556,27 @@ def _env(*nomes: str) -> str | None:
     return None
 
 
-def _belongs_to_this_project(uri: str | None) -> bool:
-    """Só aceita tracking remoto que comprovadamente pertence a este projeto."""
-    return _PROJECT_SLUG.lower() in (uri or "").lower()
-
-
 def init_tracking() -> None:
-    """Configura MLflow: local por padrão; remoto só com config deste projeto.
+    """Configura o MLflow: local por padrão; remoto só com URI deste projeto.
 
-    Fail-closed contra contaminação entre projetos (a máquina pode hospedar
-    credenciais de vários projetos DagsHub):
-
-    1. **Destino** — o repo/URI remoto precisa conter o slug deste projeto; caso
-       contrário, usamos ``mlruns/`` local.
-    2. **Credenciais** — só são aceitas as namespaced (``OTIMIZACAO_...``).
-       Variáveis genéricas (``DAGSHUB_TOKEN``, ``MLFLOW_TRACKING_PASSWORD``) são
-       deliberadamente ignoradas por poderem pertencer a outro projeto, e
-       removidas do ambiente de autenticação do MLflow.
+    Fail-closed: aceitamos apenas URI e credenciais namespaced deste projeto
+    (``OTIMIZACAO_MLFLOW_*``) para não herdar configuração de outros projetos na
+    mesma máquina. O backend de experimentos e artefatos do projeto é o
+    **ClearML** (ver ``src/config/clearml_tracking.py``); o MLflow permanece aqui
+    como trilha local em ``mlruns/``.
     """
-    repo = _env(f"{_ENV_PREFIX}DAGSHUB_REPO", "DAGSHUB_REPO_NAME", "DAGSHUB_REPO")
-    owner = _env(f"{_ENV_PREFIX}DAGSHUB_OWNER", "DAGSHUB_REPO_OWNER", "DAGSHUB_OWNER")
-    tracking_uri_env = _env(f"{_ENV_PREFIX}MLFLOW_TRACKING_URI", "MLFLOW_TRACKING_URI")
-
-    # Credenciais: apenas as específicas deste projeto.
+    tracking_uri = _env(f"{_ENV_PREFIX}MLFLOW_TRACKING_URI")
     usuario = _env(f"{_ENV_PREFIX}MLFLOW_TRACKING_USERNAME")
     senha = _env(f"{_ENV_PREFIX}MLFLOW_TRACKING_PASSWORD")
-    token = _env(f"{_ENV_PREFIX}MLFLOW_TRACKING_TOKEN", f"{_ENV_PREFIX}DAGSHUB_TOKEN")
-    tem_credenciais = bool(token) or (bool(usuario) and bool(senha))
-    genericas_presentes = [nome for nome in _ENV_GENERICAS_CRED if os.getenv(nome)]
-
-    def _limpar_credenciais_genericas() -> None:
-        """Zera credenciais globais p/ o MLflow não autenticar com outro projeto."""
-        for nome in (*_ENV_GENERICAS_CRED, "MLFLOW_TRACKING_USERNAME"):
-            os.environ.pop(nome, None)
-
-    def _local() -> bool:
-        try:
-            mlflow.set_tracking_uri((Path.cwd() / "mlruns").resolve().as_uri())
-            return True
-        except Exception as erro:  # pragma: no cover - só em ambientes exóticos
-            warnings.warn(
-                f"Falha ao definir tracking local do MLflow: {erro}", stacklevel=2
-            )
-            return False
-
-    remoto: str | None = None
-    if tracking_uri_env and _belongs_to_this_project(tracking_uri_env):
-        remoto = tracking_uri_env
-    elif owner and repo and _belongs_to_this_project(repo):
-        remoto = f"https://dagshub.com/{owner}/{repo}.mlflow"
-    elif tracking_uri_env:
-        warnings.warn(
-            f"MLFLOW_TRACKING_URI ('{tracking_uri_env}') aponta para outro projeto; "
-            "ignorado para não contaminar o tracking alheio. Usando mlruns/ local.",
-            stacklevel=2,
-        )
 
     usar_remoto = False
-    if remoto and tem_credenciais:
-        # Espelha APENAS as credenciais deste projeto (nunca deixa sobras globais).
+    if tracking_uri:
         if usuario:
             os.environ["MLFLOW_TRACKING_USERNAME"] = usuario
-        else:
-            os.environ.pop("MLFLOW_TRACKING_USERNAME", None)
         if senha:
             os.environ["MLFLOW_TRACKING_PASSWORD"] = senha
-        else:
-            os.environ.pop("MLFLOW_TRACKING_PASSWORD", None)
-        if token:
-            os.environ["MLFLOW_TRACKING_TOKEN"] = token
-        else:
-            os.environ.pop("MLFLOW_TRACKING_TOKEN", None)
         try:
-            mlflow.set_tracking_uri(remoto)
+            mlflow.set_tracking_uri(tracking_uri)
             usar_remoto = True
         except Exception as erro:  # pragma: no cover - rede/credenciais
             warnings.warn(
@@ -644,23 +585,12 @@ def init_tracking() -> None:
             )
 
     if not usar_remoto:
-        if remoto and not tem_credenciais:
+        try:
+            mlflow.set_tracking_uri((Path.cwd() / "mlruns").resolve().as_uri())
+        except Exception as erro:  # pragma: no cover - ambientes exóticos
             warnings.warn(
-                "Tracking remoto deste projeto detectado, mas sem credenciais "
-                f"namespaced ('{_ENV_PREFIX}MLFLOW_TRACKING_TOKEN' ou "
-                f"'{_ENV_PREFIX}DAGSHUB_TOKEN'). Usando mlruns/ local.",
-                stacklevel=2,
+                f"Falha ao definir tracking local do MLflow: {erro}", stacklevel=2
             )
-        elif genericas_presentes:
-            warnings.warn(
-                "Credenciais DagsHub genéricas detectadas "
-                f"({', '.join(genericas_presentes)}), mas sem versões namespaced "
-                f"('{_ENV_PREFIX}...'); ignoradas para não contaminar entre projetos. "
-                "Usando mlruns/ local.",
-                stacklevel=2,
-            )
-        _local()
-        _limpar_credenciais_genericas()
 
     try:
         mlflow.set_experiment(
@@ -683,7 +613,7 @@ def _registrar_candidato(
 
     Loga os hiperparâmetros e as métricas de validação (factuais + negócio). No
     run campeão, anexa também as métricas do teste (Q4) e os artefatos — de modo
-    que o ``model_best`` fique totalmente rastreável no DagsHub/MLflow.
+    que o ``model_best`` fique totalmente rastreável no MLflow.
     """
     nome = str(candidato["modelo"])
     metricas = candidato["validacao"]  # type: ignore[assignment]
@@ -718,8 +648,8 @@ def registrar_experimentos(resultado: dict[str, object], caminhos: list[Path]) -
     """Publica cada candidato no MLflow e marca o campeão como ``model_best``.
 
     Best-effort: o tracking nunca derruba o pipeline — os artefatos já foram
-    publicados em disco. Com credenciais do DagsHub no ambiente, os runs
-    chegam ao servidor remoto; sem elas, ficam no ``mlruns/`` local.
+    publicados em disco. Os runs ficam no ``mlruns/`` local (ou no servidor
+    remoto, se ``OTIMIZACAO_MLFLOW_TRACKING_URI`` estiver definido).
     """
     for candidato in resultado["candidatos"]:  # type: ignore[union-attr]
         with contextlib.suppress(Exception):
@@ -919,8 +849,23 @@ def publicar_site_docs() -> Path:
     return DOCS_DIR
 
 
-def main() -> None:
-    """Executa o pipeline de modelagem e persiste o contrato de artefatos."""
+def main(argv: list[str] | None = None) -> None:
+    """Executa o pipeline de modelagem e persiste o contrato de artefatos.
+
+    Por padrão mantém o tracking local do MLflow. Com ``--clearml``, publica
+    também a Task (hiperparâmetros, métricas, artefatos e modelo) no ClearML —
+    de forma não-bloqueante: sem credenciais, apenas avisa e segue.
+    """
+    parser = argparse.ArgumentParser(
+        description="Pipeline de modelagem prescritiva de preço/desconto."
+    )
+    parser.add_argument(
+        "--clearml",
+        action="store_true",
+        help="Publica o treino no ClearML (Task + Model Registry).",
+    )
+    args, _ = parser.parse_known_args(argv)
+
     init_tracking()
     df = carregar_base_preparada()
     resultado = treinar_e_avaliar(df)
@@ -982,7 +927,7 @@ def main() -> None:
     # (7) Site estático (GitHub Pages): artefatos públicos do showcase em docs/.
     destino_site = publicar_site_docs()
 
-    # (8) Tracking: um run por candidato no MLflow/DagsHub, campeão = model_best.
+    # (8) Tracking: um run por candidato no MLflow, campeão = model_best.
     registrar_experimentos(
         resultado,
         [
@@ -993,6 +938,23 @@ def main() -> None:
             caminho_cenarios,
         ],
     )
+
+    # (8b) Tracking remoto opcional no ClearML (substitui o DagsHub). Publica a
+    # Task com hiperparâmetros, métricas, artefatos e o modelo no Model Registry.
+    if args.clearml:
+        from src.config.clearml_tracking import log_final_model_to_clearml
+
+        log_final_model_to_clearml(
+            resultado,
+            caminhos=[
+                caminho_modelo,
+                caminho_metricas,
+                caminho_cartao,
+                caminho_curva,
+                caminho_cenarios,
+            ],
+            model_path=caminho_modelo,
+        )
 
     print(
         f"\nCampeão: {resultado['modelo']}\n"

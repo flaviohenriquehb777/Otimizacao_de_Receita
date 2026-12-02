@@ -1,4 +1,10 @@
-[core]
-    remote = dagshub
-[remote "dagshub"]
-    url = https://dagshub.com/flaviohenriquehb777/Otimizacao_de_Receita.dvc
+# Configuração do DVC — sem remote remoto.
+#
+# O armazenamento remoto de artefatos foi migrado do DagsHub para os Datasets do
+# ClearML. Use o helper dedicado para transportar os dados/modelos/relatórios
+# versionados:
+#
+#   uv run python -m src.config.sync_clearml_artifacts upload
+#   uv run python -m src.config.sync_clearml_artifacts download
+#
+# O cache local do DVC (`.dvc/cache`) continua versionando o pipeline.
