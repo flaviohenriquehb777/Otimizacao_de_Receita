@@ -753,6 +753,7 @@ def _periodo(df: pd.DataFrame) -> list[str]:
 
 def _proveniencia(resultado: dict[str, object]) -> dict[str, object]:
     return {
+        "alvo": TARGET,
         "seed": SEED,
         "gerado_em": datetime.now(UTC).isoformat(timespec="seconds"),
         "commit": os.getenv("GITHUB_SHA", "local"),
@@ -873,6 +874,8 @@ def main(argv: list[str] | None = None) -> None:
 
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
+    proveniencia = _proveniencia(resultado)
+
     # (1) Modelo campeão: pipeline completo (preproc + estimador), pronto p/ serving.
     caminho_modelo = MODELS_DIR / "best_model.pkl"
     joblib.dump(estimador, caminho_modelo)
@@ -885,7 +888,7 @@ def main(argv: list[str] | None = None) -> None:
         "teste": resultado["teste"],
         "baselines": resultado["baselines"],
         "candidatos": resultado["candidatos"],
-        "proveniencia": _proveniencia(resultado),
+        "proveniencia": proveniencia,
         "honestidade": _nota_honestidade(),
     }
     caminho_metricas = MODELS_DIR / "metrics_snapshot.json"
@@ -906,7 +909,7 @@ def main(argv: list[str] | None = None) -> None:
         "importancia_features": resultado["importancias"],
         "metricas_teste": resultado["teste"],
         "honestidade": _nota_honestidade(),
-        "proveniencia": _proveniencia(resultado),
+        "proveniencia": proveniencia,
     }
     caminho_cartao = MODELS_DIR / "model_card.json"
     caminho_cartao.write_text(
@@ -954,6 +957,7 @@ def main(argv: list[str] | None = None) -> None:
                 caminho_cenarios,
             ],
             model_path=caminho_modelo,
+            proveniencia=proveniencia,
         )
 
     print(
