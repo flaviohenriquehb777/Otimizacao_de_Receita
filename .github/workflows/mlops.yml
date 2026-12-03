@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -68,14 +68,7 @@ jobs:
               f.write("\n".join(linhas) + "\n")
           PY
 
-      - name: Commitar artefatos publicados
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/artifacts docs
-          if git diff --cached --quiet; then
-            echo "Sem mudanças nos artefatos publicados."
-          else
-            git commit -m "chore(mlops): republica artefatos do treino"
-            git push
-          fi
+      # NÃO commitamos os artefatos gerados: o snapshot versionado em
+      # `docs/`/`app/artifacts/` é o resultado AUDITADO e não deve ser
+      # substituído por métricas de um retreino (não-determinismo de ambiente).
+      # Esta execução apenas publica a Task e o Model no ClearML.

@@ -402,6 +402,32 @@ O armazenamento remoto dos artefatos é feito via **ClearML Datasets** (helper
 ClearML ficam em `~/clearml.conf` (fora do repositório). **A CI não publica artefatos** — o
 transporte acontece sob demanda, localmente, para evitar expor segredos nos workflows.
 
+### Tracking no ClearML: Tasks e Models
+
+O treino com `--clearml` (workflow manual **MLOps — Retreinar e publicar**) publica duas trilhas
+complementares na plataforma:
+
+- **TASKS → SCALARS** — histórico e comparação: métricas de validação de **todos os candidatos**
+  (`validacao/<métrica>`) e as métricas de teste do campeão (`teste/<métrica>`). Uma nova Task por
+  execução; nada é sobrescrito.
+- **MODELS → SCALARS** — **resumo enxuto do campeão**, apenas do conjunto de avaliação de *holdout*
+  (`teste_holdout/demanda` e `teste_holdout/negocio`). Métricas de treino/validação nunca são
+  publicadas no modelo como se fossem holdout. O modelo recebe os metadados `alvo`,
+  `criterio_selecao`, `conjunto_avaliacao`, `periodo_teste`, `seed`, `commit`,
+  `hash_dados`/`versao_artefato`, `linhas_por_split` e `unidades`.
+
+**Política de versionamento do Model Registry:** um `OutputModel` **imutável por execução**,
+nomeado pelo conteúdo (`<modelo>-<hash_dados>`), **sem `publish()`** — nenhum modelo é sobrescrito,
+arquivado ou excluído automaticamente. As tags `campeao`, `alvo:<alvo>`, `criterio:...` e
+`holdout:<período>` permitem localizar o **campeão ativo** (o mais recente com a tag `campeao`)
+sem apagar o histórico das Tasks. O registro é *fail-open*: qualquer falha de logging no ClearML
+é absorvida e o treino segue (os artefatos já foram gravados em disco).
+
+> Os artefatos versionados no Git (`docs/`, `app/artifacts/`) são o **snapshot auditado** da última
+> execução publicada. Retreinos podem divergir nas últimas casas decimais (não-determinismo entre
+> ambientes); a separação treino vs. auditoria é mantida e resultados congelados não são
+> substituídos por um retreino diferente.
+
 ## Uso do app
 
 O **app de decisão** consome o bundle de serving em `app/artifacts/` (versionado no Git) —
